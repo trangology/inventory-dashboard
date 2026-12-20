@@ -18,7 +18,7 @@ The repo is greenfield. The core workflow (list, flag, save) is built and verifi
 
 ## Locked decisions
 
-- **Language:** Go 1.24, using the standard library plus two dependencies (pgx, goose).
+- **Language:** Go 1.27, using the standard library plus two dependencies (pgx, goose).
 - **Database:** PostgreSQL 16 with embedded SQL migrations and seeded demo data, run with Docker Compose on the user's machine.
 - **Client side:** stubbed with `api/openapi.yaml` and `scripts/demo.sh` (curl). No UI.
 - **Testable clock:** the domain takes `now func() time.Time`, so the 90-day boundary is tested with a fixed date.
@@ -312,7 +312,7 @@ Three artifacts: the System Design Document, the git repository, and a 5–10 mi
 - **README** with exact commands:
   - build: `docker compose build`
   - run: `docker compose up`
-  - test: `make test` (needs only Docker; with Go 1.24 installed, `go test ./...` also works)
+  - test: `make test` (needs only Docker; with Go 1.27 installed, `go test ./...` also works)
   - demo: `make demo`
 - **AI Collaboration Narrative** (a dedicated README section): two concrete examples, each giving the user’s direction, what review uncovered, what changed, and how it was verified.
   - Chosen in step 6 from the collaboration log, preferring issues found during implementation that have real test output.

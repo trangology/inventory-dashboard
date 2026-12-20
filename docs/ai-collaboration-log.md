@@ -98,3 +98,14 @@ these in full.
     connection failures, timeouts and server shutdowns in it; `httpapi` maps it
     to `503`. Verified: `TestErrorResponses` (503 cases) and
     `TestAC11DatabaseUnavailableReturns503`.
+
+18. **Align the project with Go 1.27.** The requested upgrade exposed a
+    mismatch between the local Go 1.27.5 SDK and the module, container build
+    and test image targeting Go 1.24. Raised the module minimum to 1.27.0,
+    selected golang:1.27 for both containers and updated the setup docs.
+    On macOS with Go 1.27.5, go mod tidy -diff, go build ./..., make lint
+    and ./scripts/local.sh test passed. The Compose configuration validated.
+    Docker Compose with Go 1.27.5 and PostgreSQL 16 passed the image build,
+    make test and all 15 demo checks. The saved action persisted across an
+    app restart. With the database stopped, readiness and the inventory list
+    returned 503. Readiness recovered when PostgreSQL restarted.
