@@ -1,0 +1,10 @@
+# Lint exceptions for api/openapi.yaml, each one by design:
+# - the only server is the local Compose stack, so localhost is intended;
+# - the health probes take no input, so they have no 4XX responses.
+# Lint with: npx @redocly/cli lint api/openapi.yaml
+api/openapi.yaml:
+  no-server-example.com:
+    - '#/servers/0/url'
+  operation-4xx-response:
+    - '#/paths/~1healthz/get/responses'
+    - '#/paths/~1readyz/get/responses'

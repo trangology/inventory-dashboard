@@ -1,0 +1,9 @@
+/server
+/bin/
+*.test
+*.out
+.env
+
+.DS_Store
+.idea/
+/.local-db/

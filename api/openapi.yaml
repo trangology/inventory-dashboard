@@ -1,0 +1,343 @@
+openapi: 3.1.0
+info:
+  title: Intelligent Inventory Dashboard API
+  version: 1.0.0
+  description: |
+    Gives dealership managers a current view of their vehicle stock, flags
+    aging stock (in stock for more than 90 days) and records the actions
+    planned for it.
+
+    Age is calculated from `stockedOn` on every request, in UTC: a vehicle
+    stocked 90 days ago is not aging, one stocked 91 days ago is.
+
+    Every response carries an `X-Request-Id` header. A well-formed
+    `X-Request-Id` sent by the client is reused; otherwise one is generated.
+    There is no authentication in this version.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: http://localhost:8080
+    description: Local Docker Compose stack
+security: []
+tags:
+  - name: Inventory
+    description: Vehicle stock, aging status and the actions planned for aging vehicles.
+  - name: Health
+    description: Liveness and readiness probes.
+
+paths:
+  /api/v1/dealerships/{dealershipID}/vehicles:
+    get:
+      tags: [Inventory]
+      operationId: listVehicles
+      summary: List a dealership's vehicles
+      description: |
+        Returns every vehicle matching the filters, oldest stock first, each
+        with its age, aging flag and latest action. `agingCount` counts all of
+        the dealership's aging vehicles and ignores the filters. Filters combine
+        with AND. There is no pagination.
+      parameters:
+        - $ref: "#/components/parameters/DealershipID"
+        - name: make
+          in: query
+          description: Exact make, ignoring case.
+          schema: { type: string, maxLength: 100 }
+          example: toyota
+        - name: model
+          in: query
+          description: Exact model, ignoring case.
+          schema: { type: string, maxLength: 100 }
+          example: camry
+        - name: minAgeDays
+          in: query
+          description: Only vehicles in stock at least this many days (inclusive).
+          schema: { type: integer, minimum: 0 }
+        - name: maxAgeDays
+          in: query
+          description: Only vehicles in stock at most this many days (inclusive). Must not be less than minAgeDays.
+          schema: { type: integer, minimum: 0 }
+        - name: aging
+          in: query
+          description: When true, only aging vehicles (in stock more than 90 days).
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: The matching vehicles. An empty result has `items` as an empty array.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VehicleList" }
+              examples:
+                list:
+                  value:
+                    items:
+                      - id: 5c8e2f14-7a3b-4d9e-b1c6-0f2a4e6d8b13
+                        vin: DEMOA000000000001
+                        make: Toyota
+                        model: Camry
+                        year: 2023
+                        stockedOn: "2026-08-20"
+                        ageDays: 120
+                        isAging: true
+                        latestAction:
+                          id: 0b1c2d3e-4f50-4a61-8b72-c3d4e5f60718
+                          actionType: PRICE_REDUCTION_PLANNED
+                          note: Drop the price 5% this week
+                          createdBy: Lan Nguyen
+                          createdAt: "2026-12-15T08:30:00Z"
+                      - id: e7d1a9b3-2c4f-4e8a-9b5d-6f1c3a7e2d40
+                        vin: DEMOA000000000002
+                        make: Honda
+                        model: Civic
+                        year: 2024
+                        stockedOn: "2026-11-18"
+                        ageDays: 30
+                        isAging: false
+                        latestAction: null
+                    agingCount: 11
+                empty:
+                  summary: No vehicle matches
+                  value:
+                    items: []
+                    agingCount: 11
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /api/v1/dealerships/{dealershipID}/vehicles/{vehicleID}/actions:
+    post:
+      tags: [Inventory]
+      operationId: logAction
+      summary: Log a status or planned action on an aging vehicle
+      description: |
+        Adds an action to the vehicle's history; actions are never edited, and
+        the newest one becomes the vehicle's `latestAction`. Only aging vehicles
+        accept actions.
+      parameters:
+        - $ref: "#/components/parameters/DealershipID"
+        - name: vehicleID
+          in: path
+          required: true
+          description: The vehicle's UUID. A malformed UUID is treated as not found.
+          schema: { type: string, format: uuid }
+          example: 5c8e2f14-7a3b-4d9e-b1c6-0f2a4e6d8b13
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewAction" }
+            example:
+              actionType: PRICE_REDUCTION_PLANNED
+              note: Cut the price 5%
+              createdBy: Lan Nguyen
+      responses:
+        "201":
+          description: The action was saved.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Action" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: The vehicle is not aging, so it does not accept actions. Nothing was saved.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error:
+                  code: VEHICLE_NOT_AGING
+                  message: Actions can only be logged on vehicles in stock for more than 90 days.
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /healthz:
+    get:
+      tags: [Health]
+      operationId: healthz
+      summary: Liveness
+      description: The process is up. Does not check the database.
+      responses:
+        "200":
+          description: Alive.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+
+  /readyz:
+    get:
+      tags: [Health]
+      operationId: readyz
+      summary: Readiness
+      description: The database answers a ping within 1 second.
+      responses:
+        "200":
+          description: Ready.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+components:
+  parameters:
+    DealershipID:
+      name: dealershipID
+      in: path
+      required: true
+      description: The dealership's UUID. A malformed UUID is treated as not found.
+      schema: { type: string, format: uuid }
+      example: 3f6c1e2a-8b4d-4c7e-9f1a-2d5b6c7e8f90
+
+  headers:
+    XRequestId:
+      description: Identifies the request in the service's logs.
+      schema: { type: string, maxLength: 128 }
+
+  schemas:
+    ActionType:
+      type: string
+      enum:
+        - PRICE_REDUCTION_PLANNED
+        - TRANSFER_TO_ANOTHER_LOT
+        - SEND_TO_AUCTION
+        - MARKETING_PROMOTION
+        - HOLD
+        - OTHER
+
+    NewAction:
+      type: object
+      additionalProperties: false
+      required: [actionType, createdBy]
+      properties:
+        actionType: { $ref: "#/components/schemas/ActionType" }
+        note:
+          type: string
+          maxLength: 500
+          description: Optional. Leading and trailing spaces are trimmed.
+        createdBy:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Who logged the action. Free text; there is no authentication in this version.
+
+    Action:
+      type: object
+      required: [id, actionType, note, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actionType: { $ref: "#/components/schemas/ActionType" }
+        note: { type: string, description: Empty when no note was given. }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    Vehicle:
+      type: object
+      required: [id, vin, make, model, year, stockedOn, ageDays, isAging, latestAction]
+      properties:
+        id: { type: string, format: uuid }
+        vin: { type: string }
+        make: { type: string }
+        model: { type: string }
+        year: { type: integer }
+        stockedOn: { type: string, format: date, description: The date the vehicle entered stock. }
+        ageDays: { type: integer, minimum: 0, description: Whole days in stock as of today (UTC). }
+        isAging: { type: boolean, description: True when ageDays is more than 90. }
+        latestAction:
+          description: The most recent action, or null when none was logged.
+          oneOf:
+            - $ref: "#/components/schemas/Action"
+            - type: "null"
+
+    VehicleList:
+      type: object
+      required: [items, agingCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Vehicle" }
+        agingCount:
+          type: integer
+          minimum: 0
+          description: All of the dealership's aging vehicles, whatever the filters.
+
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, const: ok }
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [INVALID_REQUEST, NOT_FOUND, VEHICLE_NOT_AGING, SERVICE_UNAVAILABLE, INTERNAL]
+            message: { type: string }
+            fields:
+              type: object
+              description: For INVALID_REQUEST, a message per invalid field.
+              additionalProperties: { type: string }
+
+  responses:
+    InvalidRequest:
+      description: The query or body is invalid. `fields` names each problem.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error:
+              code: INVALID_REQUEST
+              message: The request is invalid.
+              fields:
+                actionType: must be one of PRICE_REDUCTION_PLANNED, TRANSFER_TO_ANOTHER_LOT, SEND_TO_AUCTION, MARKETING_PROMOTION, HOLD, OTHER
+                createdBy: is required
+    NotFound:
+      description: The dealership or vehicle does not exist, the vehicle belongs to another dealership, or an ID is not a valid UUID.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error:
+              code: NOT_FOUND
+              message: The dealership or vehicle was not found.
+    ServiceUnavailable:
+      description: The database could not be reached in time. Nothing was saved; retry shortly.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error:
+              code: SERVICE_UNAVAILABLE
+              message: The service is temporarily unavailable. Try again shortly.
+    Internal:
+      description: An unexpected error. It is logged with the request ID.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error:
+              code: INTERNAL
+              message: Something went wrong. Quote the X-Request-Id header when reporting it.

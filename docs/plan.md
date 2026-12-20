@@ -1,0 +1,343 @@
+# Intelligent Inventory Dashboard — Backend implementation plan
+
+## Context
+
+This is a technical assessment: give dealership managers a real-time view of vehicle stock. It has three core requirements:
+
+1. A filterable vehicle list (make, model, days in stock).
+2. Automatic flagging of aging stock (more than 90 days in inventory).
+3. Saving a status or planned action for each aging vehicle.
+
+We take the brief’s backend option. The deliverables are:
+
+- a Go REST API with a persistent PostgreSQL database
+- a stubbed client side: an OpenAPI contract plus a cURL script that doubles as a smoke test
+- a System Design Document, a README, and an AI Collaboration Narrative
+
+The repo is greenfield. The core workflow (list, flag, save) is built and verified first. Optional infrastructure (authentication, metrics, extra endpoints) waits until the core passes, and is only built if the assessor expects it or time allows.
+
+## Locked decisions
+
+- **Language:** Go 1.24, using the standard library plus two dependencies (pgx, goose).
+- **Database:** PostgreSQL 16 with embedded SQL migrations and seeded demo data, run with Docker Compose on the user's machine.
+- **Client side:** stubbed with `api/openapi.yaml` and `scripts/demo.sh` (curl). No UI.
+- **Testable clock:** the domain takes `now func() time.Time`, so the 90-day boundary is tested with a fixed date.
+- **Docs:** `docs/system-design.md` in Markdown with Mermaid diagrams. A PDF can be generated later.
+- **Repo:** a local git repo with one commit per step. The user pushes it to a private repo.
+- **Architecture:** light hexagonal (ports and adapters), with layers visible in the folder structure. The domain does not depend on any adapter.
+
+## Assumptions
+
+Each row fills a gap in the brief that changes behavior. The design document records them under the same IDs.
+
+| ID | Ambiguity | Assumption | Impact |
+| --- | --- | --- | --- |
+| A1 | How age is measured | `ageDays` = today (UTC) − `stocked_on`. Aging means `ageDays > 90`: day 90 is not aging, day 91 is. Computed when data is read, using the injected clock; SQL gets date cutoffs from Go and never calls `current_date`. | Nothing stored goes stale and no nightly job is needed. Date filters can use an index. The 90/91 boundary is testable. |
+| A2 | Time zone | UTC for all dealerships | A dealership far from UTC may see a vehicle flip to aging a few hours early or late. |
+| A3 | What real-time means | Every API request reads the database; no cache. A client that polls (for example every 15 seconds) sees changes on its next request. No push updates. | Always-current answers. No WebSockets or message broker. |
+| A4 | Where inventory data comes from | The database is the source of truth, filled by a seed script. No dealer-system integration and no vehicle create/edit endpoints. | Scope stays on the three requirements. Vehicle intake is an extension point. |
+| A5 | Sold vehicles | Out of scope: the inventory holds only vehicles in stock. | No sold-status handling. |
+| A6 | What a status or action looks like | Fixed types: `PRICE_REDUCTION_PLANNED`, `TRANSFER_TO_ANOTHER_LOT`, `SEND_TO_AUCTION`, `MARKETING_PROMOTION`, `HOLD`, `OTHER`. Optional `note`, at most 500 characters. | Clean reporting; the note covers unusual cases. |
+| A7 | Overwrite or history | Entries are only ever added, never edited. The newest entry is the vehicle's current status. | A free audit trail. Two managers saving at once can’t overwrite each other. |
+| A8 | Action on a vehicle that isn't aging | Rejected with `422 VEHICLE_NOT_AGING`; nothing is saved. | The main business rule on writes, enforced by the server for every client. |
+| A9 | Authentication | None in the MVP. `createdBy` is free text (at most 100 characters) in the request body. Demo authentication is stretch item S1. | Anyone who can reach the service can read and save. Documented as the main known gap. |
+| A10 | Dealership scoping | Every API route is under a dealership ID. An unknown dealership, an unknown vehicle, or another dealership’s vehicle returns 404. No per-user authorization. | Data never mixes across dealerships, and the scoping is ready for authorization later. |
+| A11 | Filter and paging details | `make`/`model` match exactly, ignoring case. `minAgeDays`/`maxAgeDays` include both ends. `aging=true` is a shortcut. Filters combine with AND. Oldest stock first, ID as tie-breaker. No pagination: the list returns every matching vehicle. | One request answers the whole question. Fine for a lot of a few hundred vehicles; keyset pagination is the documented next step for larger inventories. |
+| A12 | Prominently display aging stock, without a UI | Every vehicle carries `ageDays` and `isAging`. The list response includes the dealership’s `agingCount`, which ignores the filters. `aging=true` returns only aging stock, and the list is oldest first. | Any client can show aging stock prominently from one response. |
+| A13 | ID format | Every ID is a UUID generated by PostgreSQL (`gen_random_uuid()`, version 4). The domain treats IDs as opaque strings. Seeded dealerships and two demo vehicles use fixed UUIDs so demo commands stay stable. | IDs can’t be guessed or counted, and URLs look like production. Random v4 keys insert less tidily into indexes than time-ordered v7; negligible at this scale, and PostgreSQL 18 adds `uuidv7()`. |
+
+## Architecture and repo layout
+
+```
+cmd/server/main.go              # wiring only: config, pool, migrate, seed, adapters, graceful shutdown
+internal/
+  domain/inventory/             # entities, aging rule, Service (use cases), Repository port
+    aging.go, aging_test.go
+    inventory.go                # Vehicle, Action, ActionType, errors, ValidationError
+    service.go, service_test.go # use cases; rule tests with a small in-memory fake Repository
+    repository.go               # the Repository interface (port), defined by the domain that uses it
+  adapter/httpapi/              # driving adapter
+    server.go                   # routes on net/http ServeMux (Go 1.22+ patterns)
+    handlers.go                 # parse/validate input -> Service -> JSON
+    errors.go                   # the only place domain errors become status codes
+    middleware.go               # request ID, access log, recover, DB timeout
+    api_test.go                 # end-to-end tests through HTTP against real Postgres
+  adapter/postgres/             # driven adapter
+    repository.go               # postgres.Repository implements inventory.Repository with pgx
+    postgres.go                 # Connect, Migrate (goose, embedded), Seed (embedded)
+    migrations/00001_init.sql
+    seed.sql
+api/openapi.yaml                # the API contract
+scripts/demo.sh                 # cURL walkthrough and smoke test (make demo)
+docs/system-design.md
+docs/ai-collaboration-log.md
+compose.yaml  Dockerfile  Makefile  README.md  .gitignore
+```
+
+**Dependency rule:** `httpapi -> inventory <- postgres`, with `cmd/server` wiring the pieces together. `internal/domain/...` imports no pgx or `net/http`. A Makefile check enforces this with `go list -deps`.
+
+The `inventory` package holds the entities, rules, use cases and the port together. Splitting out a separate DDD application layer would add a layer with nothing in it to justify it; the design document notes this.
+
+**No empty folders for future work.** A dashboard UI, consumers, producers (via a transactional outbox), caching (a wrapper around the Repository) and third-party clients are described in the design document's **Extension points** section, with a Mermaid diagram.
+
+## Domain (`internal/domain/inventory`)
+
+- **`aging.go`** holds pure functions: `AgeDays(stockedOn, today)`, `IsAging(ageDays)`, and the cutoff dates for `aging`, `minAgeDays` and `maxAgeDays`. The 90-day threshold is a single constant.
+- **`Repository` port:** check that a dealership exists, list vehicles from a date-based query (each with its latest action), count a dealership’s vehicles stocked before a cutoff date, get one vehicle scoped to its dealership, insert an action.
+- **`Service`** holds a `Repository` and a `now func() time.Time`. Its methods:
+  - `ListVehicles`: validates the query, converts days to date cutoffs, fills in `AgeDays`/`IsAging`, and returns the items with the dealership’s aging count.
+  - `LogAction`: validates input, looks up the vehicle within its dealership, applies the aging rule, inserts.
+- **Errors:** `ErrNotFound` and `ErrNotAging` (sentinels), plus `*ValidationError{Fields map[string]string}`.
+
+## Data model (`00001_init.sql`)
+
+- **IDs:** every table has a `uuid` primary key with `DEFAULT gen_random_uuid()`, built into PostgreSQL 13+ (no extension, no Go dependency).
+- **`dealerships`:** `id`, `name`.
+- **`vehicles`:** `id`, `dealership_id` (FK), `vin` (unique), `make`, `model`, `year`, `stocked_on date`, `created_at`.
+  - Index on `(dealership_id, stocked_on, id)`: serves the dealership filter, the date cutoffs, the oldest-first sort with its ID tie-breaker, and the aging count.
+- **`vehicle_actions`:** `id`, `vehicle_id` (FK), `action_type` (with a CHECK on the allowed types), `note`, `created_by`, `created_at`.
+  - Index on `(vehicle_id, created_at DESC, id DESC)`: serves the latest-action lookup that runs once per listed vehicle. PostgreSQL doesn’t index foreign keys on its own.
+- **No other indexes.** Primary keys and the `vin` unique constraint already cover lookups by ID and the seed’s `ON CONFLICT`. Make and model are matched in memory after the dealership index narrows the rows; an index for them is added only if `EXPLAIN` shows a need. The design document lists each query with the index that serves it.
+- **List queries:** the list pulls in each vehicle's latest action with `LEFT JOIN LATERAL ... LIMIT 1`. The aging count is a separate `count(*)` on the `(dealership_id, stocked_on, id)` index, so it is correct even when the list is empty.
+- **Seed (`seed.sql`):**
+  - 2 dealerships with fixed UUIDs, `3f6c1e2a-8b4d-4c7e-9f1a-2d5b6c7e8f90` and `9a2b4c6d-1e3f-4a5b-8c7d-0e1f2a3b4c5d`.
+  - About 30 vehicles. Some are exactly 89, 90, 91 and 92 days old, and a few already have actions.
+  - Two demo vehicles in the first dealership with fixed UUIDs: an aging one, `5c8e2f14-7a3b-4d9e-b1c6-0f2a4e6d8b13`, and one that isn't aging, `e7d1a9b3-2c4f-4e8a-9b5d-6f1c3a7e2d40`. `demo.sh` and the README use them.
+  - Dates are relative to the day the seed runs.
+  - Re-running it changes nothing (`ON CONFLICT DO NOTHING`).
+  - It only runs when `SEED_DEMO_DATA=true`, which `compose.yaml` sets.
+
+## API
+
+| Method and path | Purpose | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /api/v1/dealerships/{dealershipID}/vehicles` | Filtered list plus the dealership’s aging count | 200 `{items, agingCount}` | 400, 404 |
+| `POST /api/v1/dealerships/{dealershipID}/vehicles/{vehicleID}/actions` | Save an action | 201 + `Location` | 400, 404, 422 |
+| `GET /healthz` | Liveness (no DB check) | 200 |  |
+| `GET /readyz` | Readiness (pings the DB, 1s timeout) | 200 | 503 |
+
+- Any `/api/v1` route can also return 500, or 503 when the database is unavailable.
+- **List response:** `{items, agingCount}`. `items` holds every vehicle matching the filters, oldest first. `agingCount` counts the dealership’s aging vehicles regardless of filters.
+- **Empty result:** filters that match nothing return 200 with `items` as an empty array (never `null`) and the real `agingCount`.
+- Each vehicle includes `id` (UUID), `vin`, `make`, `model`, `year`, `stockedOn`, `ageDays`, `isAging` and `latestAction` (which may be null).
+- The POST body is `{actionType, note?, createdBy}`.
+- **Error body:** `{error:{code, message, fields?}}`. The codes are `INVALID_REQUEST`, `NOT_FOUND`, `VEHICLE_NOT_AGING`, `SERVICE_UNAVAILABLE` and `INTERNAL`.
+- A path ID that isn't a valid UUID returns 404. The Postgres repository checks the format before querying, so a malformed ID never reaches the database as an error.
+
+## Client stub
+
+- **`api/openapi.yaml`** (OpenAPI 3.1): every route, request and response schema, status code and error code, with examples. Reviewers can load it into any OpenAPI viewer.
+- **`scripts/demo.sh`** (bash and curl, run with `make demo`, `BASE_URL` defaults to `http://localhost:8080`). It walks the workflow against the seeded data, prints each request and response, checks each status code, and exits non-zero on a mismatch:
+  1. `/readyz` → 200
+  2. list the first dealership → 200, with `agingCount`
+  3. filter by make and by days in stock → 200
+  4. `aging=true` → 200
+  5. a filter that matches nothing → 200 with `items: []`
+  6. save an action on the aging demo vehicle → 201, then list again to show it as `latestAction`
+  7. save an action on the demo vehicle that isn't aging → 422
+  8. a malformed vehicle ID → 404
+  9. an invalid body → 400
+- Each run adds one action to the aging demo vehicle. Actions are only ever added, so the script can be re-run safely.
+
+## Aging calculation and scaling
+
+This section goes into `docs/system-design.md` as written.
+
+**Aging stock calculation.** The database stores `stocked_on` as the source of truth. On each request, the backend uses the current UTC date to calculate `ageDays` and flags a vehicle as aging when `ageDays > 90`. A vehicle therefore becomes aging on day 91, and clients pick up the change on their next request. Calculating age on read keeps the result current as the date changes and avoids scheduling a daily job to update vehicle records.
+
+**Scaling to larger inventories.** For larger inventories, the first step is to filter and paginate in PostgreSQL. The backend computes one date cutoff per request. An index on `(dealership_id, stocked_on)` can help PostgreSQL find vehicles stocked before that cutoff, and the backend only calculates `ageDays` for the rows on the requested page.
+
+I would measure response times and database load under representative inventory sizes and 15-second polling traffic. If repeated exact counts for the aging banner become a bottleneck, I would cache or precompute those counts per dealership. The refresh strategy would account for vehicles entering or leaving inventory and for vehicles crossing the threshold at midnight UTC. The vehicle list would continue to derive aging status from `stocked_on`.
+
+**Scaling path.** No pagination is the one deliberate shortcut; it suits hundreds of vehicles per dealership and is untested beyond that. Every query sits behind the `Repository` port, so each fix below stays in the adapter or the schema.
+
+| Pressure at scale | What grows | Fix later | Where the change lands |
+| --- | --- | --- | --- |
+| Many vehicles per dealership | List response size and query time, linearly with rows | Keyset pagination on `(stocked_on, id)`, already served by the existing index: `?limit=&after=` plus a `nextCursor`. Add gzip. | Handler, repository query, OpenAPI. Additive if `limit` is optional, otherwise `/v2`. |
+| Latest action per row | One indexed lookup per listed vehicle | Only per page once paginated. If still hot, store `latest_action_id` on `vehicles`, updated in the same transaction as the insert. | Repository and one migration |
+| Aging count on every poll | `count(*)` over the aging rows of the index | Cache per dealership, invalidated on inventory changes and at midnight UTC, or keep a precomputed counter | A caching wrapper that implements `Repository` |
+| Make/model filters | Rows checked in memory after the dealership narrowing | Add `(dealership_id, lower(make), lower(model))` once `EXPLAIN` shows a need | One migration |
+| Many polling clients | About one request per client every 15 seconds | More service instances (the service keeps no state), connection pool sizing or PgBouncer, read replicas for the list | Deployment and config |
+| Years of action history | `vehicle_actions` rows (writes are tiny and append-only) | Partition by time, or archive old rows | Migration |
+| Many dealerships | Total data | `dealership_id` leads every index and query, so partitioning or sharding by dealership is straightforward | Infrastructure and repository |
+
+## Reliability and failure handling
+
+- Database calls get a 3-second timeout per request. The connection string sets `connect_timeout=2`.
+- When the database is unreachable or times out, the API returns `503 SERVICE_UNAVAILABLE`. Any other unexpected error returns 500 and is logged with the request ID; no stack traces go to the client.
+- Inserting an action is a single statement, so nothing is ever half-saved.
+- Server settings: `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout` and `IdleTimeout` are all set. The server shuts down gracefully on SIGINT or SIGTERM, with a 10-second grace period.
+- **Known trade-off, not built:** if a commit succeeds but the response is lost, a retry adds a duplicate entry. The fix is an `Idempotency-Key` header; this is documented.
+
+## Observability (core)
+
+- **Logs:** JSON through `log/slog`. One access log line per request with `request_id`, `method`, `route` (from `r.Pattern`), `status` and `duration_ms`. Errors are logged with the request ID.
+- **Request ID:** `X-Request-Id` is reused if the client sends one, otherwise generated, and always echoed back in the response.
+- **Health:** `/healthz` and `/readyz`, used by the Compose healthcheck.
+- **Metrics and tracing:** described in the design document (which metrics, which spans). Metrics are stretch item S2; tracing is not planned for the MVP.
+
+## Dependencies
+
+- `github.com/jackc/pgx/v5`: Postgres driver and connection pool
+- `github.com/pressly/goose/v3`: embedded SQL migrations
+
+Everything else (routing, logging, config through env vars, validation, testing) uses the standard library. No web framework, ORM, DI container, testify or mocking library.
+
+## Coding conventions
+
+- `gofmt`, `go vet` and `staticcheck` must be clean.
+- Short, lowercase package names with no stutter. `ID`, not `Id`. No `Get` prefix. Doc comments on everything exported.
+- Errors are returned as values and wrapped with `%w`. Sentinel errors and error types, matched with `errors.Is` / `errors.As`. Nothing panics during a request.
+- `context.Context` is the first parameter of anything that does I/O. Dependencies are passed in through constructors. No global state outside `main`.
+- Interfaces are defined where they're used: only `inventory.Repository`.
+- Table-driven tests. Comments explain why, not what.
+- `demo.sh`: bash with `set -euo pipefail`, curl only, no `jq`.
+
+## Config (environment variables)
+
+`HTTP_ADDR` (default `:8080`), `DATABASE_URL` (required), `SEED_DEMO_DATA` (default `false`), `LOG_LEVEL` (default `info`).
+
+## Steps
+
+Each step is one commit, followed by a report of what changed, which checks ran, and what's still unverified.
+
+1. **Scaffold:**
+   - `go.mod`, `cmd/server` (config, logger, graceful shutdown), the `postgres` adapter's Connect/Migrate/Seed, the migration and seed SQL (with the fixed demo UUIDs), `/healthz` and `/readyz`.
+   - Dockerfile (multi-stage, distroless, runs as a non-root user), `compose.yaml` (db with a healthcheck, an `inventory_test` database, app, and a `test` profile that runs `go test` in a `golang:1.24` container), Makefile, `.gitignore`.
+2. **List flow:** `aging.go` with its tests, the Repository port, `Service.ListVehicles`, the Postgres list and aging-count queries, the GET handler, error mapping, request ID and access log middleware. Tests for AC1–AC5, and AC8 and AC9 for the list.
+3. **Save flow:** `Service.LogAction`, the insert, the POST handler. A fake-backed unit test of the aging rule, and end-to-end tests for AC6–AC10.
+4. **Hardening:** DB timeout and 503 (AC11), `X-Request-Id` (AC12).
+5. **Client stub:** `openapi.yaml`, and `demo.sh` with `make demo` (AC13, AC14).
+6. **System Design Document and README** (see Submission):
+   - `docs/system-design.md` with every required section.
+   - README with exact commands, actual results and the AI Collaboration Narrative.
+   - Final pass on `docs/ai-collaboration-log.md`.
+   - Check every README command from a fresh `git clone`, and a table mapping each acceptance criterion to the code and test assertions behind it.
+7. **Video outline:** a roughly seven-minute outline, delivered here as a separate doc, not committed to the repo.
+
+**Stretch, only after the core passes, and only if the assessor expects it or time allows (in this order):**
+
+- **S1 Demo authentication:** HS256 bearer tokens minted by a dev command, plus dealership authorization (403). Described everywhere as demo authentication. Integrating a real OpenID Connect provider (JWKS keys, issuer, audience, key rotation) would need its own verification against that provider.
+- **S2 Metrics:** Prometheus `/metrics` with request counts and durations by route, and actions saved by type.
+- **S3 Extra endpoints:** action history per vehicle and a summary endpoint.
+
+## Acceptance criteria
+
+API criteria use a fixed clock and their own test data.
+
+**API**
+
+- **AC1** The list returns only the requested dealership’s vehicles, each with `ageDays`, `isAging` and `latestAction`, plus the dealership’s `agingCount`.
+- **AC2** Make and model filters ignore case and combine with AND. The days-in-stock range includes both ends. `agingCount` stays the same whatever the filters.
+- **AC3** A vehicle stocked 90 days ago is not aging; one stocked 91 days ago is.
+- **AC4** `aging=true` returns only vehicles over 90 days, oldest first.
+- **AC5** Filters that match nothing return 200 with `items` as an empty array (not `null`) and the dealership’s real `agingCount`.
+- **AC6** Saving an action on an aging vehicle returns 201. The next list response shows it as `latestAction`, and it is still there after the service restarts.
+- **AC7** Saving an action on a vehicle that isn't aging returns 422 `VEHICLE_NOT_AGING`, and nothing is saved.
+- **AC8** An unknown dealership, an unknown vehicle, another dealership’s vehicle, or a malformed UUID returns 404.
+- **AC9** An invalid body or query returns 400 with errors per field.
+- **AC10** With several actions on one vehicle, `latestAction` is the most recent.
+- **AC11** With the database unavailable, the API returns 503 with a structured error, `/readyz` returns 503, and nothing is saved.
+- **AC12** Every response carries `X-Request-Id`, and the access log line includes it.
+
+**Client stub**
+
+- **AC13** `make demo` passes against a freshly started stack with seeded data: every step gets its expected status, and the saved action appears in the next list response.
+- **AC14** `api/openapi.yaml` lints clean and documents every route, schema, status code and error code the service returns.
+
+## Verification
+
+**Run here after every step:** `gofmt -l .` (expect no output), `go vet ./...`, `staticcheck ./...`, `go build ./...`, the dependency rule check, and `go test -race ./...` with `TEST_DATABASE_URL` pointing at a local PostgreSQL 16 started with `initdb`/`pg_ctl` in the workspace.
+
+**Unit vs. end-to-end tests:**
+
+- Unit tests (`aging_test.go`, `service_test.go`) need no database.
+- End-to-end tests (`api_test.go`) skip with a clear message when `TEST_DATABASE_URL` isn't set. They use their own data and clear their tables before each test.
+- The AC11 test points at an address with no database behind it, so it always runs.
+
+**Client stub check here (step 5):** start the server against the local Postgres with the seed on and run `make demo` (AC13). Lint the contract with `npx @redocly/cli lint api/openapi.yaml`, which is not added to the repo (AC14). Stop Postgres and confirm the 503 and `/readyz` 503 by hand.
+
+**Fresh-clone check:** `git clone` into a temporary folder, then `go build` and `make test` there.
+
+**User runs on their machine** (Docker isn't running in this workspace):
+
+- `docker compose up --build`
+- `make test`
+- `make demo`
+
+The README says which checks ran here and which the user ran.
+
+## Collaboration log (seed entries for `docs/ai-collaboration-log.md`)
+
+Each entry records: your direction, what we found, what changed, and how it was checked.
+
+1. **Scope and stack:** chose Go, Postgres via Compose, read-only seeded data, Markdown design document, local git. Checked by: these choices are recorded in the design document.
+2. **Follow Go conventions, don’t borrow other languages’:** the first design used Java/Spring-style layers and an `AgingPolicy` class. Changed to Go packages and plain functions. Checked by: review of the layout, and `staticcheck` is clean.
+3. **Why not hexagonal?:** the domain package would have imported pgx. Changed to a port interface in the domain with a `postgres` adapter. Checked by: the `go list -deps` rule check, and a fake-backed unit test of the aging rule.
+4. **Think in terms of a scalable repo:** added visible `domain/` and `adapter/` layers, and documented extension points instead of empty folders. Checked by: the design document's Extension points section.
+5. **Renamed `core` to `domain`:** noted the DDD terminology difference. Checked by: the design document wording.
+6. **Should we assume managers must log in?:** found that `createdBy` was untrusted free text and dealership scoping wasn’t enforced. Designed bearer JWT validation with an external identity provider assumed. Later deferred to stretch item S1 (entry 8).
+7. **Build one working dashboard screen; real-time means load plus every 15 seconds:** found that the API-only plan gave a manager no way to use the workflow, and that real-time was undefined. Added a web dashboard and redefined A3. Later dropped in favour of the brief’s stubbed client (entry 15).
+8. **Move optional infrastructure behind the core workflow:** found that the plan built JWTs, multi-dealership authorization, Prometheus and three extra endpoints before the core flows. Those items became stretch S1–S3, and dependencies went from four to two. Checked by: the step order and the acceptance criteria.
+9. **Is the dashboard an SPA or server-rendered?:** chose a client-rendered single page using the same JSON API. Dropped with the dashboard (entry 15).
+10. **Call the store a repository:** renamed the port to `inventory.Repository`, implemented by `postgres.Repository`, in `repository.go` in both packages. Checked by: the build, and a search for leftover Store names.
+11. **Use realistic IDs, not 1, 2, 3:** switched every ID to a PostgreSQL-generated UUID and gave seeded records fixed UUIDs for stable demo commands. Checked by: end-to-end tests using UUID paths, and a malformed-ID test returning 404 (AC8).
+12. **Drop pagination and return the aging count with the list:** found that `count(*) OVER()` gives no total when a page has zero rows, and that showing an aging count needed a second request. Dropped pagination; the list returns `{items, agingCount}`, with the count from its own query. Checked by: AC2 (`agingCount` ignores filters) and AC5 (empty result).
+13. **Make refresh precise and rule out stale results:** defined 15-second polling and newest-response-wins for the dashboard. Dropped with the dashboard (entry 15); the API needs no change, because every request reads the database.
+14. **Do we need indexes?:** reviewed every query. Kept `vehicles (dealership_id, stocked_on, id)` and `vehicle_actions (vehicle_id, created_at DESC, id DESC)`, and dropped the make/model index as unjustified at a dealership’s scale. Checked by: the query-to-index table in the design document.
+15. **No large-dataset test now; drop the dashboard:** the brief’s backend option allows a stubbed client. Removed the dashboard with its step and acceptance criteria. The client side is now the OpenAPI contract plus `scripts/demo.sh`, which doubles as a smoke test, and two demo vehicles get fixed UUIDs. Checked by: `make demo` (AC13) and the OpenAPI lint (AC14).
+
+Entries for issues found during implementation get added as they come up.
+
+## Submission
+
+Three artifacts: the System Design Document, the git repository, and a 5–10 minute video. The user records the video and confirms the reviewer can access all three.
+
+**`docs/system-design.md`**
+
+- Architecture diagram (Mermaid) and each component’s role.
+- Request flow and data flow: a sequence diagram for listing vehicles and one for saving an action, showing where each business rule is enforced.
+- Data model, with each query and the index that serves it.
+- API decisions: routes, response shapes, error codes, UUIDs, why there’s no pagination.
+- Assumptions A1–A13, with their impact.
+- Aging calculation, and scaling options with the Scaling path table.
+- Technologies, each with a justification.
+- Reliability and observability strategy, including the planned metrics and tracing.
+- Extension points and known trade-offs.
+- How GenAI assisted the design phase.
+
+**Repository**
+
+- Source, migrations, seed data, tests, `api/openapi.yaml` and `scripts/demo.sh`.
+- **README** with exact commands:
+  - build: `docker compose build`
+  - run: `docker compose up`
+  - test: `make test` (needs only Docker; with Go 1.24 installed, `go test ./...` also works)
+  - demo: `make demo`
+- **AI Collaboration Narrative** (a dedicated README section): two concrete examples, each giving the user’s direction, what review uncovered, what changed, and how it was verified.
+  - Chosen in step 6 from the collaboration log, preferring issues found during implementation that have real test output.
+  - Fallback candidates: entry 3 (the domain would have imported pgx) and entry 12 (`count(*) OVER()` gives no total on an empty page).
+- **Actual results in the README:** real output pasted from the runs, not expected output. That means the test summary, the `make demo` transcript and the fresh-clone check, each labelled with where it ran (this workspace, or the user’s machine with Docker).
+- **`docs/ai-collaboration-log.md`** keeps the full working notes; the README narrative points to it.
+
+**Video outline (about 7 minutes)**
+
+| Time | Part | Content |
+| --- | --- | --- |
+| 0:00–0:45 | Scenario | The manager’s problem, the three requirements, and the backend option with a stubbed client |
+| 0:45–2:45 | Design and implementation | Architecture diagram, the aging rule and the testable clock, data model and indexes, API and error handling |
+| 2:45–4:15 | AI collaboration | The two README examples: direction, what review found, what changed, how it was verified |
+| 4:15–6:00 | cURL demo | `make demo`: list, filters, aging, empty result, save 201, 422, 404, 400; restart to show the action persisted; stop the DB to show 503 |
+| 6:00–7:00 | Lessons learned | Trade-offs (no auth, no pagination, UTC), what scales next, what I’d do with more time |
+
+The outline gives talking points and what’s on screen for each part.
+
+## Open defaults (edit before approving if needed)
+
+- **Go module path:** `github.com/your-username/inventory-dashboard`. Replace this with your real repo path; changing it later means rewriting the imports.
+- **Commit author:** `Inventory Dashboard Dev <dev@example.com>` as a placeholder, set only in this repo’s config. Rewrite it before pushing with `git rebase -r --root --exec "git commit --amend --no-edit --reset-author"`.
+- **Delivery:** a zip of the repo including `.git`, sent here.
+
+## Out of scope for the MVP
+
+A user interface (the brief allows a stubbed client; a dashboard is an extension point), a login endpoint or user store, vehicle create/edit endpoints, sold-vehicle handling, pagination, caching, push updates, tracing, idempotency keys, Swagger UI hosting, large-dataset performance testing. Stretch items S1–S3 are listed under Steps.

@@ -1,0 +1,100 @@
+# AI collaboration log
+
+Working notes from building this service with an AI assistant (Claude). Each
+entry records the direction I gave, what review uncovered, what changed, and
+how it was verified. The README's AI Collaboration Narrative tells two of
+these in full.
+
+## Design phase
+
+1. **Scope and stack.** Direction: Go, PostgreSQL via Docker Compose, read-only
+   seeded data, a Markdown design document, a local git repo.
+   Verified: recorded in `docs/system-design.md`.
+
+2. **"Follow Go conventions; don't borrow other languages'."** Found: the first
+   design used Java/Spring-style layers (controller, service, repository) and
+   an `AgingPolicy` class. Changed: Go packages organised by what they do, and
+   plain functions for the aging rule (`internal/domain/inventory/aging.go`).
+   Verified: layout review; `gofmt` and `go vet` clean.
+
+3. **"Why not hexagonal architecture?"** Found: the domain package would have
+   imported pgx and held SQL. Changed: the domain declares a `Repository` port;
+   the `postgres` adapter implements it. Verified: `make check-deps` (the
+   domain imports no adapter, pgx, goose or `net/http`) and unit tests of the
+   aging rule against an in-memory fake (`service_test.go`).
+
+4. **"Think in terms of a scalable repo."** Changed: visible `domain/` and
+   `adapter/` layers; future consumers, producers, caching and third-party
+   clients are documented as extension points instead of empty folders.
+   Verified: the Extension points section of the design document.
+
+5. **Renamed `core` to `domain`.** Noted that in DDD terms this package also
+   holds the use cases and the port. Verified: design document wording.
+
+6. **"Should we assume managers must log in?"** Found: `createdBy` is untrusted
+   free text and nothing stops one dealership reading another's stock.
+   Designed bearer-JWT validation with an external identity provider assumed.
+   Later deferred (entry 8); recorded as the main known gap.
+
+7. **"Build one working dashboard screen; real-time means load plus every 15
+   seconds."** Added a dashboard and a precise refresh rule. Later dropped in
+   favour of the brief's stubbed client (entry 15).
+
+8. **"Move optional infrastructure behind the core workflow."** Found: the
+   plan built JWTs, authorization, Prometheus and three extra endpoints before
+   the core list-and-save flow. Changed: those became stretch items S1-S3;
+   dependencies went from four to two. Verified: step order and acceptance
+   criteria.
+
+9. **"Is the dashboard an SPA or server-rendered?"** Chose a client-rendered
+   page using the same JSON API. Dropped with the dashboard (entry 15).
+
+10. **"Call the store a repository."** Renamed the port to
+    `inventory.Repository`, implemented by `postgres.Repository`.
+    Verified: the build.
+
+11. **"Use realistic IDs, not 1, 2, 3."** Changed: every ID is a
+    PostgreSQL-generated UUID; seeded records have fixed UUIDs so demo commands
+    stay stable. Verified: end-to-end tests use UUID paths; a malformed ID
+    returns 404 (`TestAC8UnknownOrForeignIDsAreNotFound`).
+
+12. **"Simplify pagination or fix the empty-page case."** Found: with
+    `count(*) OVER()`, a page with zero rows carries no total, and showing an
+    aging count needed a second request. Changed: no pagination; the list
+    returns `{items, agingCount}` with the count from its own query, and an
+    empty result is `"items":[]`, never `null`. Verified:
+    `TestAC2FiltersIgnoreCaseCombineAndIncludeBounds` (count ignores filters),
+    `TestAC5EmptyResultIsAnEmptyArray`, `TestListEncodesEmptyResultAsArray`.
+
+13. **"Make the refresh behaviour precise."** Defined polling and
+    newest-response-wins for the dashboard. Dropped with the dashboard
+    (entry 15); the API needs nothing more, since every request reads the
+    database.
+
+14. **"Do we need indexes?"** Reviewed every query. Kept
+    `vehicles (dealership_id, stocked_on, id)` and
+    `vehicle_actions (vehicle_id, created_at DESC, id DESC)`; dropped a planned
+    make/model index as unjustified at one dealership's size. Verified:
+    `EXPLAIN` on the seeded data uses both indexes for the list query.
+
+15. **"No large-dataset test now; drop the dashboard."** The brief's backend
+    option allows a stubbed client. Changed: the client side is the OpenAPI
+    contract plus `scripts/demo.sh`, which doubles as a smoke test.
+    Verified: `make demo` and an OpenAPI lint.
+
+## Implementation phase
+
+16. **201 without a `Location` header.** Found while writing the save handler:
+    the plan said `201 + Location`, but there is no endpoint to read a single
+    action (history is stretch item S3), so the header would point at a URL
+    that returns 404. Changed: `201` with the saved action in the body, no
+    `Location`. Verified: `TestLogActionCreated` asserts the exact body; the
+    OpenAPI contract documents no `Location`.
+
+17. **Keeping the HTTP adapter free of the database driver.** Found while
+    mapping errors: turning "database down" into `503` inside `httpapi` would
+    have meant importing pgx there, breaking the dependency rule from entry 3.
+    Changed: the domain declares `ErrUnavailable`; the `postgres` adapter wraps
+    connection failures, timeouts and server shutdowns in it; `httpapi` maps it
+    to `503`. Verified: `TestErrorResponses` (503 cases) and
+    `TestAC11DatabaseUnavailableReturns503`.
