@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/your-username/inventory-dashboard/internal/domain/inventory"
+	"github.com/trangology/inventory-dashboard/internal/domain/inventory"
 )
 
 // Timeouts for work done inside a request.

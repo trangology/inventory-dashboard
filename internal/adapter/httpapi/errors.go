@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/your-username/inventory-dashboard/internal/domain/inventory"
+	"github.com/trangology/inventory-dashboard/internal/domain/inventory"
 )
 
 // Error codes returned in the error body.

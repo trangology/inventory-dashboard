@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/your-username/inventory-dashboard/internal/domain/inventory"
+	"github.com/trangology/inventory-dashboard/internal/domain/inventory"
 )
 
 var now = time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)

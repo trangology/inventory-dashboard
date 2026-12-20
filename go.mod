@@ -1,4 +1,4 @@
-module github.com/your-username/inventory-dashboard
+module github.com/trangology/inventory-dashboard
 
 go 1.24
 

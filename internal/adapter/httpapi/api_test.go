@@ -18,9 +18,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/your-username/inventory-dashboard/internal/adapter/httpapi"
-	"github.com/your-username/inventory-dashboard/internal/adapter/postgres"
-	"github.com/your-username/inventory-dashboard/internal/domain/inventory"
+	"github.com/trangology/inventory-dashboard/internal/adapter/httpapi"
+	"github.com/trangology/inventory-dashboard/internal/adapter/postgres"
+	"github.com/trangology/inventory-dashboard/internal/domain/inventory"
 )
 
 const (

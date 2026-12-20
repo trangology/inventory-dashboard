@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/your-username/inventory-dashboard/internal/domain/inventory"
+	"github.com/trangology/inventory-dashboard/internal/domain/inventory"
 )
 
 // Repository implements inventory.Repository with PostgreSQL.

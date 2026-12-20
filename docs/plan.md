@@ -334,7 +334,7 @@ The outline gives talking points and what’s on screen for each part.
 
 ## Open defaults (edit before approving if needed)
 
-- **Go module path:** `github.com/your-username/inventory-dashboard`. Replace this with your real repo path; changing it later means rewriting the imports.
+- **Go module path:** `github.com/trangology/inventory-dashboard`.
 - **Commit author:** `Inventory Dashboard Dev <dev@example.com>` as a placeholder, set only in this repo’s config. Rewrite it before pushing with `git rebase -r --root --exec "git commit --amend --no-edit --reset-author"`.
 - **Delivery:** a zip of the repo including `.git`, sent here.
 

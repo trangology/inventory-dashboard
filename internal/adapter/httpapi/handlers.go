@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/your-username/inventory-dashboard/internal/domain/inventory"
+	"github.com/trangology/inventory-dashboard/internal/domain/inventory"
 )
 
 const maxBodyBytes = 64 << 10

@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/your-username/inventory-dashboard/internal/adapter/httpapi"
-	"github.com/your-username/inventory-dashboard/internal/domain/inventory"
+	"github.com/trangology/inventory-dashboard/internal/adapter/httpapi"
+	"github.com/trangology/inventory-dashboard/internal/domain/inventory"
 )
 
 var fixedNow = time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
