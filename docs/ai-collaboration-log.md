@@ -109,3 +109,22 @@ these in full.
     make test and all 15 demo checks. The saved action persisted across an
     app restart. With the database stopped, readiness and the inventory list
     returned 503. Readiness recovered when PostgreSQL restarted.
+
+19. **Add an API gateway and load balancing before the Inventory Service.**
+    The original diagram showed only the local request path. The revised
+    design separates gateway policy from routing to ready replicas and
+    describes database outages and unsafe retries of action submissions.
+    Checked the proposed flow against the existing readiness, request ID
+    and action handlers. The production components remain design-only.
+
+20. **Clarify role access and shorten the design.** Added a proposed Identity
+    Service for sign-in and dealership roles. The gateway validates tokens
+    and Inventory enforces permissions. Checked the diagrams and links.
+    The local demo still accepts an unverified author.
+
+21. **Review the revised design.** The draft guaranteed that a timed-out
+    write saved nothing. The insert can commit before confirmation arrives,
+    so the action diagram and reliability section now explain the uncertain
+    outcome and duplicate retry risk. The revised production target assigns
+    load balancing to the gateway or platform. Verified the insert path,
+    parsed all five Mermaid diagrams and checked all 12 local links.

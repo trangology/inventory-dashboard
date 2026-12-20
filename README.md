@@ -4,6 +4,8 @@ A dealership manager can use this Go and PostgreSQL API to find vehicles that ha
 
 The [cURL demo](scripts/demo.sh) acts as the client. It walks through the workflow and checks the responses. There is no browser dashboard.
 
+See the [system design](docs/system-design.md) for architecture diagrams, request flows, the data model and scaling trade-offs.
+
 ## Quick start
 
 ```sh
