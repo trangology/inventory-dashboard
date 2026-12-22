@@ -117,7 +117,7 @@ func do(t *testing.T, method, url, body string, header http.Header) (*http.Respo
 func TestErrorResponses(t *testing.T) {
 	const list = "/api/v1/dealerships/d1/vehicles"
 	const save = "/api/v1/dealerships/d1/vehicles/%s/actions"
-	valid := `{"actionType":"HOLD","createdBy":"lan"}`
+	valid := `{"action_type":"HOLD","created_by":"lan"}`
 	tests := []struct {
 		name       string
 		repoErr    error
@@ -137,12 +137,12 @@ func TestErrorResponses(t *testing.T) {
 		{name: "unexpected storage error", repoErr: errors.New("boom"), method: "GET", path: list, wantStatus: 500, wantCode: "INTERNAL"},
 		{name: "vehicle not aging", method: "POST", path: fmt.Sprintf(save, "fresh"), body: valid, wantStatus: 422, wantCode: "VEHICLE_NOT_AGING"},
 		{name: "unknown vehicle", method: "POST", path: fmt.Sprintf(save, "nope"), body: valid, wantStatus: 404, wantCode: "NOT_FOUND"},
-		{name: "unknown action type", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"actionType":"DISCOUNT","createdBy":"lan"}`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "actionType"},
-		{name: "missing author", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"actionType":"HOLD"}`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "createdBy"},
-		{name: "unknown field", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"actionType":"HOLD","createdBy":"lan","price":1}`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "body"},
-		{name: "malformed JSON", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"actionType":`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "body"},
+		{name: "unknown action type", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"action_type":"DISCOUNT","created_by":"lan"}`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "action_type"},
+		{name: "missing author", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"action_type":"HOLD"}`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "created_by"},
+		{name: "unknown field", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"action_type":"HOLD","created_by":"lan","price":1}`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "body"},
+		{name: "malformed JSON", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"action_type":`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "body"},
 		{name: "empty body", method: "POST", path: fmt.Sprintf(save, "aging"), body: ``, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "body"},
-		{name: "wrong type", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"actionType":1,"createdBy":"lan"}`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "body"},
+		{name: "wrong type", method: "POST", path: fmt.Sprintf(save, "aging"), body: `{"action_type":1,"created_by":"lan"}`, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "body"},
 		{name: "two objects", method: "POST", path: fmt.Sprintf(save, "aging"), body: valid + valid, wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "body"},
 		{name: "storage unavailable on save", repoErr: inventory.ErrUnavailable, method: "POST", path: fmt.Sprintf(save, "aging"), body: valid, wantStatus: 503, wantCode: "SERVICE_UNAVAILABLE"},
 	}
@@ -173,8 +173,8 @@ func TestListEncodesEmptyResultAsArray(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
-	if !bytes.Contains(b, []byte(`"items":[]`)) || !bytes.Contains(b, []byte(`"agingCount":1`)) {
-		t.Errorf("body = %s, want items [] and agingCount 1", b)
+	if !bytes.Contains(b, []byte(`"items":[]`)) || !bytes.Contains(b, []byte(`"aging_count":1`)) {
+		t.Errorf("body = %s, want items [] and aging_count 1", b)
 	}
 }
 
@@ -191,24 +191,24 @@ func TestListShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := got.Items[0]
-	for _, key := range []string{"id", "vin", "make", "model", "year", "stockedOn", "ageDays", "isAging", "latestAction"} {
+	for _, key := range []string{"id", "vin", "make", "model", "year", "stocked_on", "age_days", "is_aging", "latest_action"} {
 		if _, ok := first[key]; !ok {
 			t.Errorf("vehicle is missing %q: %v", key, first)
 		}
 	}
-	if first["stockedOn"] != "2026-08-20" || first["ageDays"] != float64(120) || first["isAging"] != true {
-		t.Errorf("vehicle = %v, want stockedOn 2026-08-20, ageDays 120, isAging true", first)
+	if first["stocked_on"] != "2026-08-20" || first["age_days"] != float64(120) || first["is_aging"] != true {
+		t.Errorf("vehicle = %v, want stocked_on 2026-08-20, age_days 120, is_aging true", first)
 	}
 }
 
 func TestLogActionCreated(t *testing.T) {
 	srv, _ := newServer(t, stubRepo{}, nil)
 	resp, b := do(t, "POST", srv.URL+"/api/v1/dealerships/d1/vehicles/aging/actions",
-		`{"actionType":"PRICE_REDUCTION_PLANNED","note":"cut 5%","createdBy":"lan"}`, nil)
+		`{"action_type":"PRICE_REDUCTION_PLANNED","note":"cut 5%","created_by":"lan"}`, nil)
 	if resp.StatusCode != 201 {
 		t.Fatalf("status = %d, want 201; body %s", resp.StatusCode, b)
 	}
-	want := `{"id":"a1","actionType":"PRICE_REDUCTION_PLANNED","note":"cut 5%","createdBy":"lan","createdAt":"2026-12-18T09:00:00Z"}`
+	want := `{"id":"a1","action_type":"PRICE_REDUCTION_PLANNED","note":"cut 5%","created_by":"lan","created_at":"2026-12-18T09:00:00Z"}`
 	if strings.TrimSpace(string(b)) != want {
 		t.Errorf("body = %s, want %s", b, want)
 	}

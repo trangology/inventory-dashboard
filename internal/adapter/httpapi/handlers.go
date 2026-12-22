@@ -42,7 +42,7 @@ func (h *handlers) readyz(w http.ResponseWriter, r *http.Request) {
 
 type vehicleListJSON struct {
 	Items      []vehicleJSON `json:"items"`
-	AgingCount int           `json:"agingCount"`
+	AgingCount int           `json:"aging_count"`
 }
 
 type vehicleJSON struct {
@@ -51,18 +51,18 @@ type vehicleJSON struct {
 	Make         string      `json:"make"`
 	Model        string      `json:"model"`
 	Year         int         `json:"year"`
-	StockedOn    string      `json:"stockedOn"`
-	AgeDays      int         `json:"ageDays"`
-	IsAging      bool        `json:"isAging"`
-	LatestAction *actionJSON `json:"latestAction"`
+	StockedOn    string      `json:"stocked_on"`
+	AgeDays      int         `json:"age_days"`
+	IsAging      bool        `json:"is_aging"`
+	LatestAction *actionJSON `json:"latest_action"`
 }
 
 type actionJSON struct {
 	ID         string    `json:"id"`
-	ActionType string    `json:"actionType"`
+	ActionType string    `json:"action_type"`
 	Note       string    `json:"note"`
-	CreatedBy  string    `json:"createdBy"`
-	CreatedAt  time.Time `json:"createdAt"`
+	CreatedBy  string    `json:"created_by"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 func (h *handlers) listVehicles(w http.ResponseWriter, r *http.Request) {
@@ -86,9 +86,9 @@ func (h *handlers) listVehicles(w http.ResponseWriter, r *http.Request) {
 }
 
 type newActionJSON struct {
-	ActionType string `json:"actionType"`
+	ActionType string `json:"action_type"`
 	Note       string `json:"note"`
-	CreatedBy  string `json:"createdBy"`
+	CreatedBy  string `json:"created_by"`
 }
 
 func (h *handlers) logAction(w http.ResponseWriter, r *http.Request) {

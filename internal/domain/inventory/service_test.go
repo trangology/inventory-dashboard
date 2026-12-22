@@ -139,9 +139,9 @@ func TestLogActionValidation(t *testing.T) {
 		in        inventory.NewAction
 		wantField string
 	}{
-		{"unknown type", inventory.NewAction{Type: "DISCOUNT", CreatedBy: "lan"}, "actionType"},
-		{"missing author", inventory.NewAction{Type: inventory.Hold, CreatedBy: "   "}, "createdBy"},
-		{"author too long", inventory.NewAction{Type: inventory.Hold, CreatedBy: long(101)}, "createdBy"},
+		{"unknown type", inventory.NewAction{Type: "DISCOUNT", CreatedBy: "lan"}, "action_type"},
+		{"missing author", inventory.NewAction{Type: inventory.Hold, CreatedBy: "   "}, "created_by"},
+		{"author too long", inventory.NewAction{Type: inventory.Hold, CreatedBy: long(101)}, "created_by"},
 		{"note too long", inventory.NewAction{Type: inventory.Hold, CreatedBy: "lan", Note: long(501)}, "note"},
 	}
 	for _, tt := range tests {
@@ -193,7 +193,7 @@ func TestListVehiclesAnnotatesAgeAndCountsAging(t *testing.T) {
 	for _, v := range got.Vehicles {
 		w := want[v.ID]
 		if v.AgeDays != w.age || v.IsAging != w.aging {
-			t.Errorf("%s: ageDays=%d isAging=%v, want %d %v", v.ID, v.AgeDays, v.IsAging, w.age, w.aging)
+			t.Errorf("%s: age_days=%d is_aging=%v, want %d %v", v.ID, v.AgeDays, v.IsAging, w.age, w.aging)
 		}
 	}
 	if got.AgingCount != 2 {

@@ -128,3 +128,10 @@ these in full.
     outcome and duplicate retry risk. The revised production target assigns
     load balancing to the gateway or platform. Verified the insert path,
     parsed all five Mermaid diagrams and checked all 12 local links.
+
+22. **Use snake_case for JSON fields.** Updated request and response tags,
+    action validation errors, the contract and client examples. Query
+    parameters keep their existing names. Integration tests exposed a test
+    decoder that relied on implicit Go field matching. Explicit tags fixed
+    it. The build, make lint, race-enabled PostgreSQL suite, OpenAPI lint
+    and all 15 demo checks passed.

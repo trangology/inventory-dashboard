@@ -22,7 +22,7 @@ flowchart LR
 
 The domain owns the repository interface. Tests can supply a fake. `make check-deps` verifies that the domain imports no adapters, pgx, Goose or `net/http`.
 
-The [cURL client](../scripts/demo.sh) calls the Go API directly. Anyone with access can supply a dealership ID and `createdBy`. Use sample data only.
+The [cURL client](../scripts/demo.sh) calls the Go API directly. Anyone with access can supply a dealership ID and `created_by`. Use sample data only.
 
 ### Production target (not built)
 
@@ -64,7 +64,7 @@ sequenceDiagram
             D-->>I: Vehicles ordered oldest first
             I->>D: Count all aging vehicles at this dealership
             D-->>I: Aging count
-            I-->>C: 200 with items and agingCount
+            I-->>C: 200 with items and aging_count
         end
     end
     Note over I,D: Storage unavailable or deadline exceeded → 503
@@ -105,10 +105,10 @@ The service rechecks eligibility on every write. Concurrent actions are both ret
 
 Both routes start with `/api/v1/dealerships/{dealershipID}`. See [OpenAPI](../api/openapi.yaml) for payloads and limits.
 
-| Route                                | Result                                                                  |
-|--------------------------------------|-------------------------------------------------------------------------|
-| `GET /vehicles`                      | Each vehicle includes `ageDays`, `isAging` and nullable `latestAction`. |
-| `POST /vehicles/{vehicleID}/actions` | Returns the saved action. Only the latest action is exposed on reads.   |
+| Route                                | Result                                                                     |
+|--------------------------------------|----------------------------------------------------------------------------|
+| `GET /vehicles`                      | Each vehicle includes `age_days`, `is_aging` and nullable `latest_action`. |
+| `POST /vehicles/{vehicleID}/actions` | Returns the saved action. Only the latest action is exposed on reads.      |
 
 `GET /healthz` and `GET /readyz` complete the four routes, served by Go's standard HTTP router.
 

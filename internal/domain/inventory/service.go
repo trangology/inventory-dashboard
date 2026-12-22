@@ -148,16 +148,16 @@ func (f ListFilter) validate() error {
 func (in NewAction) validate() error {
 	fields := map[string]string{}
 	if !in.Type.Valid() {
-		fields["actionType"] = "must be one of PRICE_REDUCTION_PLANNED, TRANSFER_TO_ANOTHER_LOT, SEND_TO_AUCTION, MARKETING_PROMOTION, HOLD, OTHER"
+		fields["action_type"] = "must be one of PRICE_REDUCTION_PLANNED, TRANSFER_TO_ANOTHER_LOT, SEND_TO_AUCTION, MARKETING_PROMOTION, HOLD, OTHER"
 	}
 	if utf8.RuneCountInString(in.Note) > MaxNoteLength {
 		fields["note"] = fmt.Sprintf("must be at most %d characters", MaxNoteLength)
 	}
 	switch n := utf8.RuneCountInString(in.CreatedBy); {
 	case n == 0:
-		fields["createdBy"] = "is required"
+		fields["created_by"] = "is required"
 	case n > MaxCreatedByLength:
-		fields["createdBy"] = fmt.Sprintf("must be at most %d characters", MaxCreatedByLength)
+		fields["created_by"] = fmt.Sprintf("must be at most %d characters", MaxCreatedByLength)
 	}
 	return fieldsError(fields)
 }

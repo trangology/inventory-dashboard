@@ -36,17 +36,17 @@ type vehicleList struct {
 		Make         string
 		Model        string
 		Year         int
-		StockedOn    string
-		AgeDays      int
-		IsAging      bool
+		StockedOn    string `json:"stocked_on"`
+		AgeDays      int    `json:"age_days"`
+		IsAging      bool   `json:"is_aging"`
 		LatestAction *struct {
 			ID         string
-			ActionType string
+			ActionType string `json:"action_type"`
 			Note       string
-			CreatedBy  string
-		}
+			CreatedBy  string `json:"created_by"`
+		} `json:"latest_action"`
 	}
-	AgingCount int
+	AgingCount int `json:"aging_count"`
 }
 
 // testDB connects to TEST_DATABASE_URL, applies migrations and empties the tables.
@@ -146,7 +146,7 @@ func TestAC1ListIsScopedToDealershipWithAgingCount(t *testing.T) {
 		t.Errorf("vehicles = %s, want dealer 1's three, oldest first", vins(got))
 	}
 	if got.AgingCount != 2 {
-		t.Errorf("agingCount = %d, want 2", got.AgingCount)
+		t.Errorf("aging_count = %d, want 2", got.AgingCount)
 	}
 	first := got.Items[0]
 	if first.ID == "" || first.Make != "Toyota" || first.StockedOn != "2026-08-20" || first.AgeDays != 120 || !first.IsAging || first.LatestAction != nil {
@@ -180,7 +180,7 @@ func TestAC2FiltersIgnoreCaseCombineAndIncludeBounds(t *testing.T) {
 			t.Errorf("%s: vehicles = %q, want %q", tt.query, vins(got), tt.want)
 		}
 		if got.AgingCount != 2 {
-			t.Errorf("%s: agingCount = %d, want 2 whatever the filters", tt.query, got.AgingCount)
+			t.Errorf("%s: aging_count = %d, want 2 whatever the filters", tt.query, got.AgingCount)
 		}
 	}
 }
@@ -197,11 +197,11 @@ func TestAC3AgingStartsOnDay91(t *testing.T) {
 	want := map[int]bool{92: true, 91: true, 90: false, 89: false}
 	for _, v := range got.Items {
 		if v.IsAging != want[v.AgeDays] {
-			t.Errorf("ageDays %d: isAging = %v, want %v", v.AgeDays, v.IsAging, want[v.AgeDays])
+			t.Errorf("age_days %d: is_aging = %v, want %v", v.AgeDays, v.IsAging, want[v.AgeDays])
 		}
 	}
 	if len(got.Items) != 4 || got.AgingCount != 2 {
-		t.Errorf("got %d vehicles and agingCount %d, want 4 and 2", len(got.Items), got.AgingCount)
+		t.Errorf("got %d vehicles and aging_count %d, want 4 and 2", len(got.Items), got.AgingCount)
 	}
 }
 
@@ -230,8 +230,8 @@ func TestAC5EmptyResultIsAnEmptyArray(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
-	if strings.TrimSpace(string(b)) != `{"items":[],"agingCount":1}` {
-		t.Errorf("body = %s, want items [] and the real agingCount", b)
+	if strings.TrimSpace(string(b)) != `{"items":[],"aging_count":1}` {
+		t.Errorf("body = %s, want items [] and the real aging_count", b)
 	}
 }
 
@@ -240,7 +240,7 @@ func TestAC6SavedActionIsListedAndSurvivesRestart(t *testing.T) {
 	id := addVehicle(t, pool, dealer1, "OLD", "Ford", "F-150", 200)
 	srv := apiServer(t, pool)
 
-	status, b := saveAction(t, srv.URL, dealer1, id, `{"actionType":"PRICE_REDUCTION_PLANNED","note":"cut 5%","createdBy":"lan"}`)
+	status, b := saveAction(t, srv.URL, dealer1, id, `{"action_type":"PRICE_REDUCTION_PLANNED","note":"cut 5%","created_by":"lan"}`)
 	if status != 201 {
 		t.Fatalf("status = %d, want 201; body %s", status, b)
 	}
@@ -252,7 +252,7 @@ func TestAC6SavedActionIsListedAndSurvivesRestart(t *testing.T) {
 	got := listVehicles(t, srv.URL, dealer1, "")
 	la := got.Items[0].LatestAction
 	if la == nil || la.ID != saved.ID || la.ActionType != "PRICE_REDUCTION_PLANNED" || la.Note != "cut 5%" || la.CreatedBy != "lan" {
-		t.Errorf("latestAction = %+v, want the saved action", la)
+		t.Errorf("latest_action = %+v, want the saved action", la)
 	}
 
 	// Restart: a new pool and a new server over the same database.
@@ -261,7 +261,7 @@ func TestAC6SavedActionIsListedAndSurvivesRestart(t *testing.T) {
 	restarted := apiServer(t, testPoolWithoutReset(t))
 	got = listVehicles(t, restarted.URL, dealer1, "")
 	if la := got.Items[0].LatestAction; la == nil || la.ID != saved.ID {
-		t.Errorf("after restart latestAction = %+v, want %s", la, saved.ID)
+		t.Errorf("after restart latest_action = %+v, want %s", la, saved.ID)
 	}
 }
 
@@ -281,7 +281,7 @@ func TestAC7ActionOnVehicleThatIsNotAgingIsRejected(t *testing.T) {
 	id := addVehicle(t, pool, dealer1, "D90", "Ford", "Escape", 90)
 	srv := apiServer(t, pool)
 
-	status, b := saveAction(t, srv.URL, dealer1, id, `{"actionType":"HOLD","createdBy":"lan"}`)
+	status, b := saveAction(t, srv.URL, dealer1, id, `{"action_type":"HOLD","created_by":"lan"}`)
 
 	if status != 422 || !strings.Contains(string(b), `"VEHICLE_NOT_AGING"`) {
 		t.Errorf("status = %d, body %s; want 422 VEHICLE_NOT_AGING", status, b)
@@ -296,7 +296,7 @@ func TestAC8UnknownOrForeignIDsAreNotFound(t *testing.T) {
 	own := addVehicle(t, pool, dealer1, "OWN", "Ford", "F-150", 200)
 	foreign := addVehicle(t, pool, dealer2, "FOREIGN", "Nissan", "Rogue", 200)
 	srv := apiServer(t, pool)
-	body := `{"actionType":"HOLD","createdBy":"lan"}`
+	body := `{"action_type":"HOLD","created_by":"lan"}`
 
 	tests := []struct {
 		name   string
@@ -331,9 +331,9 @@ func TestAC9InvalidInputIsRejectedWithFieldErrors(t *testing.T) {
 		t.Errorf("list: status = %d, body %s; want 400 with a minAgeDays error", resp.StatusCode, b)
 	}
 
-	status, b := saveAction(t, srv.URL, dealer1, id, `{"actionType":"DISCOUNT","note":"","createdBy":""}`)
-	if status != 400 || !strings.Contains(string(b), `"actionType"`) || !strings.Contains(string(b), `"createdBy"`) {
-		t.Errorf("save: status = %d, body %s; want 400 with actionType and createdBy errors", status, b)
+	status, b := saveAction(t, srv.URL, dealer1, id, `{"action_type":"DISCOUNT","note":"","created_by":""}`)
+	if status != 400 || !strings.Contains(string(b), `"action_type"`) || !strings.Contains(string(b), `"created_by"`) {
+		t.Errorf("save: status = %d, body %s; want 400 with action_type and created_by errors", status, b)
 	}
 	if n := countActions(t, pool); n != 0 {
 		t.Errorf("%d actions saved, want 0", n)
@@ -346,14 +346,14 @@ func TestAC10LatestActionIsTheMostRecent(t *testing.T) {
 	srv := apiServer(t, pool)
 
 	for _, typ := range []string{"HOLD", "MARKETING_PROMOTION", "SEND_TO_AUCTION"} {
-		if status, b := saveAction(t, srv.URL, dealer1, id, `{"actionType":"`+typ+`","createdBy":"lan"}`); status != 201 {
+		if status, b := saveAction(t, srv.URL, dealer1, id, `{"action_type":"`+typ+`","created_by":"lan"}`); status != 201 {
 			t.Fatalf("save %s: status = %d, body %s", typ, status, b)
 		}
 	}
 
 	got := listVehicles(t, srv.URL, dealer1, "")
 	if la := got.Items[0].LatestAction; la == nil || la.ActionType != "SEND_TO_AUCTION" {
-		t.Errorf("latestAction = %+v, want SEND_TO_AUCTION", la)
+		t.Errorf("latest_action = %+v, want SEND_TO_AUCTION", la)
 	}
 	if n := countActions(t, pool); n != 3 {
 		t.Errorf("%d actions saved, want all 3 kept", n)
@@ -373,7 +373,7 @@ func TestAC11DatabaseUnavailableReturns503(t *testing.T) {
 		name, method, path, body string
 	}{
 		{"list", "GET", "/api/v1/dealerships/" + dealer1 + "/vehicles", ""},
-		{"save", "POST", "/api/v1/dealerships/" + dealer1 + "/vehicles/" + unknown + "/actions", `{"actionType":"HOLD","createdBy":"lan"}`},
+		{"save", "POST", "/api/v1/dealerships/" + dealer1 + "/vehicles/" + unknown + "/actions", `{"action_type":"HOLD","created_by":"lan"}`},
 		{"readyz", "GET", "/readyz", ""},
 	}
 	for _, tt := range tests {

@@ -51,37 +51,37 @@ expect_body() {
 check "Service is ready" 200 "$BASE_URL/readyz"
 
 check "List the dealership's vehicles, oldest first, with the aging count" 200 "$API/vehicles"
-expect_body "response has agingCount" '"agingCount":'
+expect_body "response has aging_count" '"aging_count":'
 
 check "Filter by make (case-insensitive)" 200 "$API/vehicles?make=toyota"
 
 check "Filter by days in stock (60 to 120, inclusive)" 200 "$API/vehicles?minAgeDays=60&maxAgeDays=120"
 
 check "Aging stock only" 200 "$API/vehicles?aging=true"
-expect_body "response lists aging vehicles" '"isAging":true'
+expect_body "response lists aging vehicles" '"is_aging":true'
 
 check "A filter that matches nothing returns an empty list" 200 "$API/vehicles?make=Tesla"
 expect_body "items is an empty array" '"items":[]'
 
 check "Log an action on an aging vehicle" 201 -X POST "$API/vehicles/$AGING_VEHICLE/actions" \
   -H 'Content-Type: application/json' \
-  -d '{"actionType":"PRICE_REDUCTION_PLANNED","note":"Demo: cut the price 5%","createdBy":"Demo Manager"}'
+  -d '{"action_type":"PRICE_REDUCTION_PLANNED","note":"Demo: cut the price 5%","created_by":"Demo Manager"}'
 action_id=$(sed -n 's/.*"id":"\([^"]*\)".*/\1/p' <<<"$body")
 
 check "The new action is now the vehicle's latest action" 200 "$API/vehicles?aging=true"
-expect_body "latestAction is the action just logged" "\"id\":\"$action_id\""
+expect_body "latest_action is the action just logged" "\"id\":\"$action_id\""
 
 check "Logging an action on a vehicle that is not aging is rejected" 422 -X POST "$API/vehicles/$FRESH_VEHICLE/actions" \
   -H 'Content-Type: application/json' \
-  -d '{"actionType":"HOLD","createdBy":"Demo Manager"}'
+  -d '{"action_type":"HOLD","created_by":"Demo Manager"}'
 
 check "A malformed vehicle ID is not found" 404 -X POST "$API/vehicles/not-a-uuid/actions" \
   -H 'Content-Type: application/json' \
-  -d '{"actionType":"HOLD","createdBy":"Demo Manager"}'
+  -d '{"action_type":"HOLD","created_by":"Demo Manager"}'
 
 check "An invalid body is rejected with field errors" 400 -X POST "$API/vehicles/$AGING_VEHICLE/actions" \
   -H 'Content-Type: application/json' \
-  -d '{"actionType":"DISCOUNT","createdBy":""}'
+  -d '{"action_type":"DISCOUNT","created_by":""}'
 
 echo
 if ((failures > 0)); then
