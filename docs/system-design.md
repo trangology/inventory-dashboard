@@ -103,12 +103,12 @@ The service rechecks eligibility on every write. Concurrent actions are both ret
 
 ## Current API
 
-Both routes start with `/api/v1/dealerships/{dealershipID}`. See [OpenAPI](../api/openapi.yaml) for payloads and limits.
+Both routes start with `/api/v1/dealerships/{dealership_id}`. See [OpenAPI](../api/openapi.yaml) for payloads and limits.
 
-| Route                                | Result                                                                     |
-|--------------------------------------|----------------------------------------------------------------------------|
-| `GET /vehicles`                      | Each vehicle includes `age_days`, `is_aging` and nullable `latest_action`. |
-| `POST /vehicles/{vehicleID}/actions` | Returns the saved action. Only the latest action is exposed on reads.      |
+| Route                                  | Result                                                                       |
+|----------------------------------------|------------------------------------------------------------------------------|
+| `GET /vehicles`                        | Each vehicle includes `age_days`, `is_aging` and nullable `latest_action`.   |
+| `POST /vehicles/{vehicle_id}/actions`  | Returns the saved action. Only the latest action is exposed on reads.        |
 
 `GET /healthz` and `GET /readyz` complete the four routes, served by Go's standard HTTP router.
 

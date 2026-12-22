@@ -233,8 +233,8 @@ func TestListVehiclesErrors(t *testing.T) {
 		wantField    string
 	}{
 		{name: "unknown dealership", dealershipID: "missing", wantNotFound: true},
-		{name: "negative min", dealershipID: "d1", filter: inventory.ListFilter{MinAgeDays: &neg}, wantField: "minAgeDays"},
-		{name: "min above max", dealershipID: "d1", filter: inventory.ListFilter{MinAgeDays: &five, MaxAgeDays: &three}, wantField: "maxAgeDays"},
+		{name: "negative min", dealershipID: "d1", filter: inventory.ListFilter{MinAgeDays: &neg}, wantField: "min_age_days"},
+		{name: "min above max", dealershipID: "d1", filter: inventory.ListFilter{MinAgeDays: &five, MaxAgeDays: &three}, wantField: "max_age_days"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

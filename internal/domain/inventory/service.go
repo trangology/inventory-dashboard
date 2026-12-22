@@ -134,13 +134,13 @@ func (f ListFilter) validate() error {
 		fields["model"] = fmt.Sprintf("must be at most %d characters", maxFilterLength)
 	}
 	if f.MinAgeDays != nil && *f.MinAgeDays < 0 {
-		fields["minAgeDays"] = "must be 0 or more"
+		fields["min_age_days"] = "must be 0 or more"
 	}
 	if f.MaxAgeDays != nil && *f.MaxAgeDays < 0 {
-		fields["maxAgeDays"] = "must be 0 or more"
+		fields["max_age_days"] = "must be 0 or more"
 	}
 	if f.MinAgeDays != nil && f.MaxAgeDays != nil && *f.MinAgeDays > *f.MaxAgeDays {
-		fields["maxAgeDays"] = "must not be less than minAgeDays"
+		fields["max_age_days"] = "must not be less than min_age_days"
 	}
 	return fieldsError(fields)
 }

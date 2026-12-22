@@ -170,9 +170,9 @@ func TestAC2FiltersIgnoreCaseCombineAndIncludeBounds(t *testing.T) {
 		{"?model=CAMRY", "CAMRY120,CAMRY30"},
 		{"?make=toyota&model=corolla", "COROLLA91"},
 		{"?make=honda&model=camry", ""},
-		{"?minAgeDays=30&maxAgeDays=91", "COROLLA91,CAMRY30"},
-		{"?minAgeDays=120", "CAMRY120"},
-		{"?maxAgeDays=29", "CIVIC29"},
+		{"?min_age_days=30&max_age_days=91", "COROLLA91,CAMRY30"},
+		{"?min_age_days=120", "CAMRY120"},
+		{"?max_age_days=29", "CIVIC29"},
 	}
 	for _, tt := range tests {
 		got := listVehicles(t, srv.URL, dealer1, tt.query)
@@ -326,9 +326,9 @@ func TestAC9InvalidInputIsRejectedWithFieldErrors(t *testing.T) {
 	id := addVehicle(t, pool, dealer1, "OLD", "Ford", "F-150", 200)
 	srv := apiServer(t, pool)
 
-	resp, b := do(t, "GET", srv.URL+"/api/v1/dealerships/"+dealer1+"/vehicles?minAgeDays=-1", "", nil)
-	if resp.StatusCode != 400 || !strings.Contains(string(b), `"minAgeDays"`) {
-		t.Errorf("list: status = %d, body %s; want 400 with a minAgeDays error", resp.StatusCode, b)
+	resp, b := do(t, "GET", srv.URL+"/api/v1/dealerships/"+dealer1+"/vehicles?min_age_days=-1", "", nil)
+	if resp.StatusCode != 400 || !strings.Contains(string(b), `"min_age_days"`) {
+		t.Errorf("list: status = %d, body %s; want 400 with a min_age_days error", resp.StatusCode, b)
 	}
 
 	status, b := saveAction(t, srv.URL, dealer1, id, `{"action_type":"DISCOUNT","note":"","created_by":""}`)

@@ -55,7 +55,7 @@ expect_body "response has aging_count" '"aging_count":'
 
 check "Filter by make (case-insensitive)" 200 "$API/vehicles?make=toyota"
 
-check "Filter by days in stock (60 to 120, inclusive)" 200 "$API/vehicles?minAgeDays=60&maxAgeDays=120"
+check "Filter by days in stock (60 to 120, inclusive)" 200 "$API/vehicles?min_age_days=60&max_age_days=120"
 
 check "Aging stock only" 200 "$API/vehicles?aging=true"
 expect_body "response lists aging vehicles" '"is_aging":true'

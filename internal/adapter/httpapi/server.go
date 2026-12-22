@@ -25,9 +25,9 @@ func NewHandler(svc *inventory.Service, ready func(context.Context) error, logge
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", h.healthz)
 	mux.HandleFunc("GET /readyz", h.readyz)
-	mux.Handle("GET /api/v1/dealerships/{dealershipID}/vehicles",
+	mux.Handle("GET /api/v1/dealerships/{dealership_id}/vehicles",
 		withTimeout(apiTimeout, http.HandlerFunc(h.listVehicles)))
-	mux.Handle("POST /api/v1/dealerships/{dealershipID}/vehicles/{vehicleID}/actions",
+	mux.Handle("POST /api/v1/dealerships/{dealership_id}/vehicles/{vehicle_id}/actions",
 		withTimeout(apiTimeout, http.HandlerFunc(h.logAction)))
 
 	return withRequestID(withAccessLog(logger, withRecover(logger, mux)))

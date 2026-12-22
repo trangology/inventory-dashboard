@@ -71,7 +71,7 @@ func (h *handlers) listVehicles(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	list, err := h.svc.ListVehicles(r.Context(), r.PathValue("dealershipID"), filter)
+	list, err := h.svc.ListVehicles(r.Context(), r.PathValue("dealership_id"), filter)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -97,7 +97,7 @@ func (h *handlers) logAction(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	a, err := h.svc.LogAction(r.Context(), r.PathValue("dealershipID"), r.PathValue("vehicleID"), inventory.NewAction{
+	a, err := h.svc.LogAction(r.Context(), r.PathValue("dealership_id"), r.PathValue("vehicle_id"), inventory.NewAction{
 		Type:      inventory.ActionType(body.ActionType),
 		Note:      body.Note,
 		CreatedBy: body.CreatedBy,
@@ -114,7 +114,7 @@ func parseListFilter(r *http.Request) (inventory.ListFilter, error) {
 	f := inventory.ListFilter{Make: q.Get("make"), Model: q.Get("model")}
 	fields := map[string]string{}
 
-	for name, dst := range map[string]**int{"minAgeDays": &f.MinAgeDays, "maxAgeDays": &f.MaxAgeDays} {
+	for name, dst := range map[string]**int{"min_age_days": &f.MinAgeDays, "max_age_days": &f.MaxAgeDays} {
 		raw := q.Get(name)
 		if raw == "" {
 			continue

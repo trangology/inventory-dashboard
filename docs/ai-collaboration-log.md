@@ -135,3 +135,15 @@ these in full.
     decoder that relied on implicit Go field matching. Explicit tags fixed
     it. The build, make lint, race-enabled PostgreSQL suite, OpenAPI lint
     and all 15 demo checks passed.
+
+23. **Use snake_case for query parameters.** Renamed the two age bounds to
+    `min_age_days` and `max_age_days` in the parser, validation errors and
+    API contract. Clients using the old names will receive unfiltered ages.
+    Lint, OpenAPI validation, race-enabled PostgreSQL tests and all 15 demo
+    checks passed. A reversed range reported the new field names.
+
+24. **Align API naming with the JSON fields.** Changed route placeholders,
+    OpenAPI operation IDs and reusable component names to snake_case.
+    Concrete URL paths stay the same. Generated clients may need updates.
+    Go identifiers and OpenAPI keywords retain their conventions. Verified
+    with Go and OpenAPI lint, the race-enabled suite and all 15 demo checks.

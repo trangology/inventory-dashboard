@@ -129,9 +129,9 @@ func TestErrorResponses(t *testing.T) {
 		wantField  string
 	}{
 		{name: "unknown dealership", method: "GET", path: "/api/v1/dealerships/zz/vehicles", wantStatus: 404, wantCode: "NOT_FOUND"},
-		{name: "min age not a number", method: "GET", path: list + "?minAgeDays=abc", wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "minAgeDays"},
+		{name: "min age not a number", method: "GET", path: list + "?min_age_days=abc", wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "min_age_days"},
 		{name: "aging not a bool", method: "GET", path: list + "?aging=maybe", wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "aging"},
-		{name: "min above max", method: "GET", path: list + "?minAgeDays=9&maxAgeDays=3", wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "maxAgeDays"},
+		{name: "min above max", method: "GET", path: list + "?min_age_days=9&max_age_days=3", wantStatus: 400, wantCode: "INVALID_REQUEST", wantField: "max_age_days"},
 		{name: "storage unavailable on list", repoErr: inventory.ErrUnavailable, method: "GET", path: list, wantStatus: 503, wantCode: "SERVICE_UNAVAILABLE"},
 		{name: "storage timeout on list", repoErr: context.DeadlineExceeded, method: "GET", path: list, wantStatus: 503, wantCode: "SERVICE_UNAVAILABLE"},
 		{name: "unexpected storage error", repoErr: errors.New("boom"), method: "GET", path: list, wantStatus: 500, wantCode: "INTERNAL"},
@@ -233,7 +233,7 @@ func TestRequestIDAndAccessLog(t *testing.T) {
 	if err := json.Unmarshal(bytes.SplitN(logs.Bytes(), []byte("\n"), 2)[0], &line); err != nil {
 		t.Fatalf("first log line is not JSON: %s", logs)
 	}
-	if line["request_id"] != "client-id-42" || line["route"] != "GET /api/v1/dealerships/{dealershipID}/vehicles" || line["status"] != float64(200) {
+	if line["request_id"] != "client-id-42" || line["route"] != "GET /api/v1/dealerships/{dealership_id}/vehicles" || line["status"] != float64(200) {
 		t.Errorf("access log = %v, want request_id, route pattern and status", line)
 	}
 }
