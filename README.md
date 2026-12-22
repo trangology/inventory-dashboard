@@ -4,7 +4,13 @@ A dealership manager can use this Go and PostgreSQL API to find vehicles that ha
 
 The [cURL demo](scripts/demo.sh) acts as the client. It walks through the workflow and checks the responses. There is no browser dashboard.
 
-See the [system design](docs/system-design.md) for architecture diagrams, request flows, the data model and scaling trade-offs.
+See the [implementation plan](docs/plan.md) for assumptions, acceptance criteria and development steps. The [system design](docs/system-design.md) covers architecture diagrams, request flows, the data model and scaling trade-offs.
+
+## AI Collaboration Narrative
+
+I used **Claude** to plan the work and write the first version of the API. I then used **Codex** to review the code, structure the walkthrough and edit the video using my narration, GoLand screenshots and terminal recording.
+
+The [collaboration log](docs/ai-collaboration-log.md) records the design decisions and implementation reviews.
 
 ## Quick start
 
@@ -103,10 +109,6 @@ Only point `TEST_DATABASE_URL` at a disposable test database. The integration te
 - [Inventory domain](internal/domain/inventory) defines the aging rule, use cases and repository interface.
 - [HTTP adapter](internal/adapter/httpapi) validates requests and maps domain errors to HTTP responses.
 - [PostgreSQL adapter](internal/adapter/postgres) contains queries, migrations and seed data.
-
-## AI Collaboration Narrative
-
-The [collaboration log](docs/ai-collaboration-log.md) records the design decisions and implementation reviews.
 
 ## Verification results
 
