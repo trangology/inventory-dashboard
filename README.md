@@ -106,18 +106,6 @@ Only point `TEST_DATABASE_URL` at a disposable test database. The integration te
 
 ## AI Collaboration Narrative
 
-### Keeping database errors out of the business logic
-
-I asked the assistant to use hexagonal architecture. During review we found that the proposed domain package would import pgx and contain SQL. The same issue came up when deciding how the HTTP layer should recognize a database outage.
-
-We moved SQL behind a repository interface owned by the domain. The PostgreSQL adapter translates connection failures into `ErrUnavailable`, which the HTTP handler maps to `503`. The dependency check in `make lint` guards the domain boundary. `TestAC11DatabaseUnavailableReturns503` checks the response a client sees.
-
-### Making the client demo verify a saved action
-
-I chose the backend option and asked to drop the dashboard. While reviewing the proposed save response, we found that its `Location` header would direct the client to a single-action endpoint that did not exist.
-
-We kept the response useful by returning the saved action in the `201` body and omitting the header. The demo reads the returned ID, fetches inventory again and checks it against `latest_action`. `TestAC6SavedActionIsListedAndSurvivesRestart` also checks persistence after a restart.
-
 The [collaboration log](docs/ai-collaboration-log.md) records the design decisions and implementation reviews.
 
 ## Verification results
